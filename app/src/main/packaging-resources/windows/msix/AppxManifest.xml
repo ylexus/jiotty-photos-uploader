@@ -17,8 +17,14 @@
     <Dependencies>
         <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/>
     </Dependencies>
+    <!-- the languages of the app's translations (src/main/resources/i18n), which the Store lists as supported; the first is the default -->
     <Resources>
-        <Resource Language="en-us"/>
+        <Resource Language="en-gb"/>
+        <Resource Language="es"/>
+        <Resource Language="nl"/>
+        <Resource Language="ru"/>
+        <Resource Language="zh-Hans"/>
+        <Resource Language="zh-Hant"/>
     </Resources>
     <Applications>
         <Application Id="JiottyPhotosUploader"
