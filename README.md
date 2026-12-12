@@ -1,7 +1,8 @@
 Jiotty Photos Uploader is a simple desktop Google Photos media uploader that creates albums according to your directory structure and can resume failed uploads.
 See [Wiki](https://github.com/ylexus/jiotty-photos-uploader/wiki) for more information, including how to download and install.
 
-Released for Windows (x64) and macOS (Apple Silicon and Intel). It may build and run elsewhere, but nothing else is tested.
+Released for Windows (x64) and macOS (Apple Silicon and Intel). The Windows version is also in
+the [Microsoft Store](https://apps.microsoft.com/detail/9N81THZTFVDP). It may build and run elsewhere, but nothing else is tested.
 
 ## Building from source
 
