@@ -29,8 +29,8 @@ final class UiModule extends BaseLifecycleComponentModule {
         bind(Restarter.class).to(RestarterImpl.class);
 
         install(new FactoryModuleBuilder()
-                .implement(Dialog.class, DialogImpl.class)
-                .build(DialogFactory.class));
+                        .implement(Dialog.class, DialogImpl.class)
+                        .build(DialogFactory.class));
 
         bindControllers();
 
@@ -42,13 +42,13 @@ final class UiModule extends BaseLifecycleComponentModule {
         bind(FxmlContainerFactory.class).to(FxmlContainerFactoryImpl.class);
 
         install(new FactoryModuleBuilder()
-                .implement(ProgressStatusBar.class, ProgressStatusBarImpl.class)
-                .build(ProgressStatusBarFactory.class));
+                        .implement(ProgressStatusBar.class, ProgressStatusBarImpl.class)
+                        .build(ProgressStatusBarFactory.class));
 
         bind(ProgressValueUpdaterFactory.class).annotatedWith(ThrottlingProgressStatus.Delegate.class).to(UiProgressStatusFactory.class);
         install(new FactoryModuleBuilder()
-                .implement(ProgressStatus.class, ThrottlingProgressStatus.class)
-                .build(ProgressStatusFactory.class));
+                        .implement(ProgressStatus.class, ThrottlingProgressStatus.class)
+                        .build(ProgressStatusFactory.class));
 
         registerLifecycleComponent(VersionCheck.class);
         registerLifecycleComponent(Diagnostics.class);
@@ -69,6 +69,7 @@ final class UiModule extends BaseLifecycleComponentModule {
         bind(LoginDialogControllerImpl.class).in(Singleton.class);
         bind(LoginDialogController.class).to(LoginDialogControllerImpl.class);
 
+        bind(FolderAccess.class).to(FolderAccess.inMacAppSandbox() ? SecurityScopedBookmarkFolderAccess.class : UnrestrictedFolderAccess.class);
         bind(FolderSelectorController.class).to(registerLifecycleComponent(FolderSelectorControllerImpl.class));
 
         bind(PreferencesDialogController.class).in(Singleton.class);

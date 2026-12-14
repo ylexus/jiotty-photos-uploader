@@ -5,7 +5,12 @@ import javafx.application.Platform;
 import javafx.beans.value.ObservableValueBase;
 import javafx.collections.ListChangeListener;
 import javafx.event.ActionEvent;
-import javafx.scene.control.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.DragEvent;
@@ -16,13 +21,16 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.util.Callback;
 import net.yudichev.googlephotosupload.core.Uploader;
+import net.yudichev.googlephotosupload.ui.FolderAccess.RestoredFolder;
 import net.yudichev.jiotty.common.inject.BaseLifecycleComponent;
 import net.yudichev.jiotty.persistence.varstore.VarStore;
 
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
 
@@ -38,6 +46,8 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
     private final ResourceBundle resourceBundle;
     private final VarStore varStore;
     private final Restarter restarter;
+    private final FolderAccess folderAccess;
+    private final Map<Path, String> accessDataByPath = new HashMap<>();
     public VBox folderSelector;
     public CheckBox resumeCheckbox;
     public FlowPane resumePane;
@@ -55,11 +65,13 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
     FolderSelectorControllerImpl(Uploader uploader,
                                  ResourceBundle resourceBundle,
                                  VarStore varStore,
-                                 Restarter restarter) {
+                                 Restarter restarter,
+                                 FolderAccess folderAccess) {
         this.uploader = checkNotNull(uploader);
         this.resourceBundle = checkNotNull(resourceBundle);
         this.varStore = checkNotNull(varStore);
         this.restarter = checkNotNull(restarter);
+        this.folderAccess = checkNotNull(folderAccess);
     }
 
     public void initialize() {
@@ -67,8 +79,11 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
             var sourceDirectories =
                     varStore.readValue(SourceDirectories.class, VARSTORE_KEY_SOURCE_DIRECTORIES).orElseGet(() -> SourceDirectories.builder().build());
             var items = folderTableView.getItems();
-            sourceDirectories.paths().stream().map(Paths::get).forEach(items::add);
-            items.addListener((ListChangeListener<Path>) this::onFolderListChanged);
+            var accessChanged = restoreFolders(sourceDirectories, items);
+            items.addListener(this::onFolderListChanged);
+            if (accessChanged) {
+                saveFolders(items);
+            }
             folderTableView.setSelectionModel(null);
 
             var resizePolicy = new HypnosResizePolicy();
@@ -82,7 +97,7 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
                 public TableCell<Path, Void> call(TableColumn<Path, Void> param) {
                     return new TableCell<>() {
                         private final Button btn = new Button(null) {{
-                            var imageView = new ImageView(getClass().getResource("/delete-icon.png").toString());
+                            var imageView = new ImageView(checkNotNull(getClass().getResource("/delete-icon.png")).toString());
                             imageView.setFitHeight(20);
                             imageView.setPreserveRatio(true);
                             imageView.setSmooth(true);
@@ -99,7 +114,7 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
                             if (empty) {
                                 setGraphic(null);
                             } else {
-                                btn.setOnAction(event -> getTableView().getItems().remove(getIndex()));
+                                btn.setOnAction(_ -> getTableView().getItems().remove(getIndex()));
                                 setGraphic(btn);
                             }
                             setText(null);
@@ -113,7 +128,7 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
                     return param.getValue();
                 }
             });
-            pathColumn.setCellFactory(param -> new TableCell<>() {
+            pathColumn.setCellFactory(_ -> new TableCell<>() {
                 {
                     setTextOverrun(LEADING_ELLIPSIS);
                 }
@@ -135,6 +150,32 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
         } else {
             startUploadButton.requestFocus();
         }
+    }
+
+    /// @return whether the data to restore access to the folders changed, and needs saving
+    private boolean restoreFolders(SourceDirectories sourceDirectories, List<Path> items) {
+        var accessChanged = false;
+        for (var pathString : sourceDirectories.paths()) {
+            var path = Paths.get(pathString);
+            String accessData = sourceDirectories.accessDataByPath().get(pathString);
+            if (accessData != null) {
+                var restored = folderAccess.restoreAccess(path, accessData);
+                if (restored.isPresent()) {
+                    var restoredFolder = restored.get();
+                    if (!restoredFolder.equals(new RestoredFolder(path, accessData))) {
+                        accessChanged = true;
+                    }
+                    path = restoredFolder.folder();
+                    accessData = restoredFolder.accessData();
+                }
+                // if not restored, keep the data: the reason may pass, such as a disk that is not connected yet
+                accessDataByPath.put(path, accessData);
+            }
+            if (!items.contains(path)) {
+                items.add(path);
+            }
+        }
+        return accessChanged;
     }
 
     private void updateStartUploadButtonState() {
@@ -196,14 +237,14 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
     }
 
     private static boolean isSingleFolder(Dragboard dragboard) {
-        return dragboard.hasFiles() && dragboard.getFiles().size() == 1 && dragboard.getFiles().get(0).isDirectory();
+        return dragboard.hasFiles() && dragboard.getFiles().size() == 1 && dragboard.getFiles().getFirst().isDirectory();
     }
 
     public void folderSelectorOnDragDropped(DragEvent event) {
         var dragboard = event.getDragboard();
         if (isSingleFolder(dragboard)) {
             event.setDropCompleted(true);
-            addFolder(dragboard.getFiles().get(0));
+            addFolder(dragboard.getFiles().getFirst());
         } else {
             event.setDropCompleted(false);
         }
@@ -212,17 +253,28 @@ public final class FolderSelectorControllerImpl extends BaseLifecycleComponent i
 
     private void addFolder(File file) {
         var path = file.toPath();
+        // also for a folder already in the list, whose access may have been lost
+        var accessData = folderAccess.rememberAccess(path);
+        accessData.ifPresent(data -> accessDataByPath.put(path, data));
         var items = folderTableView.getItems();
         if (!items.contains(path)) {
+            // saves the list
             items.add(path);
+        } else if (accessData.isPresent()) {
+            saveFolders(items);
         }
     }
 
     private void onFolderListChanged(ListChangeListener.Change<? extends Path> change) {
         updateStartUploadButtonState();
+        saveFolders(change.getList());
+    }
 
+    private void saveFolders(List<? extends Path> folders) {
+        accessDataByPath.keySet().retainAll(folders);
         var builder = SourceDirectories.builder();
-        change.getList().forEach(path -> builder.addPaths(path.toAbsolutePath().toString()));
+        folders.forEach(path -> builder.addPaths(path.toAbsolutePath().toString()));
+        accessDataByPath.forEach((path, accessData) -> builder.putAccessDataByPath(path.toAbsolutePath().toString(), accessData));
         varStore.saveValue(VARSTORE_KEY_SOURCE_DIRECTORIES, builder.build());
     }
 

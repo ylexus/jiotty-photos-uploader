@@ -35,12 +35,10 @@ import static net.yudichev.jiotty.common.rest.RestClients.newClient;
 
 
 final class VersionCheck extends BaseLifecycleComponent {
-    private static final Logger logger = LogManager.getLogger(VersionCheck.class);
-    private static final String VAR_STORE_KEY = "versionCheck";
-    /// Set by the Microsoft Store package's launcher to `msstore`: the Store updates the app itself.
+    /// Set by the launcher of a store package, which the store updates itself: `msstore` for the Microsoft Store, `macappstore` for the Mac App
+    /// Store.
     static final String DISTRIBUTION_PROPERTY = "jiotty.distribution";
-    private static final String MICROSOFT_STORE_DISTRIBUTION = "msstore";
-    private static final Pattern RELEASE_VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
+    static final String MAC_APP_STORE_DISTRIBUTION = "macappstore";
     /// Orders X.Y.Z versions numerically (2.10.0 after 2.9.0); a part without leading digits counts as 0.
     static final Comparator<String> VERSION_ORDER = (left, right) -> {
         var leftParts = left.split("\\.");
@@ -51,6 +49,10 @@ final class VersionCheck extends BaseLifecycleComponent {
                         .findFirst()
                         .orElse(0);
     };
+    private static final Logger logger = LogManager.getLogger(VersionCheck.class);
+    private static final String VAR_STORE_KEY = "versionCheck";
+    private static final Set<String> STORE_DISTRIBUTIONS = Set.of("msstore", MAC_APP_STORE_DISTRIBUTION);
+    private static final Pattern RELEASE_VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
     private final DialogFactory dialogFactory;
     private final VarStore varStore;
     private final ResourceBundle resourceBundle;
@@ -101,8 +103,6 @@ final class VersionCheck extends BaseLifecycleComponent {
                                          .collect(toImmutableList()));
     }
 
-    // the dialog closes itself when the user dismisses it
-    @SuppressWarnings("resource")
     private void showUpgradeDialog(List<GithubRevision> newerRevisions) {
         if (!newerRevisions.isEmpty()) {
             runLater(() -> {
@@ -129,9 +129,10 @@ final class VersionCheck extends BaseLifecycleComponent {
                 .whenComplete(logErrorOnFailure(logger, "save version check preferences"));
     }
 
-    /// Development builds have nothing to compare, and Microsoft Store installs are updated by the Store.
+    /// Development builds have nothing to compare, and Microsoft Store and Mac App Store installs are updated by their store.
     static boolean checksForUpdates(String buildVersion, @Nullable String distribution) {
-        return !buildVersion.contains("DEV") && !MICROSOFT_STORE_DISTRIBUTION.equals(distribution);
+        // Set.of(...) rejects contains(null)
+        return !buildVersion.contains("DEV") && (distribution == null || !STORE_DISTRIBUTIONS.contains(distribution));
     }
 
     private static long numberAt(String[] versionParts, int index) {
@@ -146,8 +147,6 @@ final class VersionCheck extends BaseLifecycleComponent {
         return end == 0 ? 0 : Long.parseLong(versionPart.substring(0, end));
     }
 
-    // the executor service belongs to the client, which is being shut down here
-    @SuppressWarnings("resource")
     private static void shutdown(OkHttpClient client) {
         client.dispatcher().executorService().shutdown();
         client.connectionPool().evictAll();

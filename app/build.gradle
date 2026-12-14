@@ -84,6 +84,8 @@ dependencies {
     implementation "io.grpc:grpc-api"
     implementation "commons-cli:commons-cli:1.11.0"
     implementation "de.jangassen:nsmenufx:3.1.0"
+    // Objective-C calls through JNA, for security-scoped bookmarks in the Mac App Store build; the version nsmenufx uses
+    implementation "de.jangassen:jfa:1.2.0"
     // renders release notes (GitHub Markdown) to HTML for the upgrade dialog
     implementation "com.vladsch.flexmark:flexmark:0.64.8"
     implementation "com.vladsch.flexmark:flexmark-ext-tables:0.64.8"

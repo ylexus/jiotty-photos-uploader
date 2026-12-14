@@ -17,6 +17,7 @@ final class VersionCheckTest {
     void checksForUpdatesOnlyInReleaseBuildsNotInstalledFromTheStore() {
         assertThat(checksForUpdates("2.2.0", null), is(true));
         assertThat(checksForUpdates("2.2.0", "msstore"), is(false));
+        assertThat(checksForUpdates("2.2.0", "macappstore"), is(false));
         assertThat(checksForUpdates("0.DEV", null), is(false));
     }
 
