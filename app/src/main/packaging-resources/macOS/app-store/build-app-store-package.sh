@@ -164,6 +164,15 @@ perl -0pi -e 's/^\[JavaOptions\]\n/[JavaOptions]\njava-options=-Djiotty.distribu
 
 # the runtime's command line tools: the app does not use them
 rm -rf "${app}/Contents/runtime/Contents/Home/bin"
+# JavaFX's WebKit calls a private macOS function, which App Review rejects (JDK-8289521). The app signs in through the user's browser and the
+# release notes dialog that uses WebView is off in this build, so nothing loads it.
+rm "${app}/Contents/runtime/Contents/Home/lib/libjfxwebkit.dylib"
+while IFS= read -r -d '' f; do
+  if is_mach_o "$f" && nm -u "$f" 2>/dev/null | grep '_cache_simulate_memory_warning_event' >/dev/null; then
+    echo >&2 "$f uses a private macOS function that App Review rejects"
+    exit 1
+  fi
+done < <(find "${app}" -type f -print0)
 
 plist="${app}/Contents/Info.plist"
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${plist}")"

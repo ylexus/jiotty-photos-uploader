@@ -6,8 +6,6 @@ import javafx.stage.Stage;
 import net.yudichev.jiotty.common.app.ApplicationLifecycleControl;
 import net.yudichev.jiotty.common.inject.BaseLifecycleComponent;
 import net.yudichev.jiotty.connector.google.common.AuthorizationBrowser;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 import java.util.ResourceBundle;
 
@@ -16,13 +14,8 @@ import static javafx.application.Platform.runLater;
 import static javafx.stage.Modality.APPLICATION_MODAL;
 
 final class UiAuthorizationBrowser extends BaseLifecycleComponent implements AuthorizationBrowser {
-    private static final Logger logger = LogManager.getLogger(UiAuthorizationBrowser.class);
-
-    static {
-        System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
-    }
-
     private final Provider<MainScreenController> mainScreenControllerProvider;
+    private final Provider<JavafxApplicationResources> javafxApplicationResourcesProvider;
     private final ApplicationLifecycleControl applicationLifecycleControl;
     private final ResourceBundle resourceBundle;
     private final DialogFactory dialogFactory;
@@ -30,11 +23,13 @@ final class UiAuthorizationBrowser extends BaseLifecycleComponent implements Aut
 
     @Inject
     UiAuthorizationBrowser(Provider<MainScreenController> mainScreenControllerProvider,
+                           Provider<JavafxApplicationResources> javafxApplicationResourcesProvider,
                            DialogFactory dialogFactory,
                            ApplicationLifecycleControl applicationLifecycleControl,
                            ResourceBundle resourceBundle) {
         this.dialogFactory = checkNotNull(dialogFactory);
         this.mainScreenControllerProvider = checkNotNull(mainScreenControllerProvider);
+        this.javafxApplicationResourcesProvider = checkNotNull(javafxApplicationResourcesProvider);
         this.applicationLifecycleControl = checkNotNull(applicationLifecycleControl);
         this.resourceBundle = checkNotNull(resourceBundle);
     }
@@ -43,39 +38,14 @@ final class UiAuthorizationBrowser extends BaseLifecycleComponent implements Aut
     public void browse(String url) {
         runLater(() -> {
             if (dialog == null) {
-                if (windows732Bit()) {
-                    // known issue on Windows 7 32 bit - jfxwebkit is not properly working with Google Login dialog (javascript issues)
-                    logger.info("Known issues with jfxwebkit on Windows 7 32 bit - using system browser to open login URL");
-                    dialog = createSimpleLoginDialog();
-                } else {
-                    try {
-                        dialog = createFullLoginDialog();
-                    } catch (UnsatisfiedLinkError e) {
-                        if (e.getMessage() != null && e.getMessage().contains("jfxwebkit")) {
-                            logger.info("JavaFX webkit library missing - using system browser to open login URL");
-                            dialog = createSimpleLoginDialog();
-                        } else {
-                            throw e;
-                        }
-                    }
-                }
+                dialog = dialogFactory.create(resourceBundle.getString("uiAuthorisationBrowserTitle"), "LoginDialog.fxml", this::customizeLoginDialog);
             }
 
             dialog.show();
             dialog.<LoginDialogController>controller().load(url);
+            // load() fills in texts that change the dialog's height, and the user cannot resize it
+            dialog.sizeToScene();
         });
-    }
-
-    private Dialog createFullLoginDialog() {
-        return dialogFactory.create(resourceBundle.getString("uiAuthorisationBrowserTitle"), "LoginDialog.fxml", this::customizeLoginDialog);
-    }
-
-    private Dialog createSimpleLoginDialog() {
-        return dialogFactory.create(resourceBundle.getString("uiAuthorisationBrowserTitle"), "LoginDialogSimple.fxml", this::customizeSimpleLoginDialog);
-    }
-
-    private static boolean windows732Bit() {
-        return "32".equals(System.getProperty("sun.arch.data.model")) && "Windows 7".equals(System.getProperty("os.name"));
     }
 
     @Override
@@ -83,6 +53,10 @@ final class UiAuthorizationBrowser extends BaseLifecycleComponent implements Aut
         runLater(() -> {
             closeDialog();
             mainScreenControllerProvider.get().toFolderSelectionMode();
+            // only after signing in: on an ordinary start the user may have switched to another app meanwhile
+            if (dialog != null) {
+                bringMainWindowForward();
+            }
         });
     }
 
@@ -91,18 +65,17 @@ final class UiAuthorizationBrowser extends BaseLifecycleComponent implements Aut
         runLater(this::closeDialog);
     }
 
+    /// The user has just signed in in their browser, which has the focus. The operating system may not let the app take it, but putting the window
+    /// on top at least shows them where to carry on.
+    private void bringMainWindowForward() {
+        var primaryStage = javafxApplicationResourcesProvider.get().primaryStage();
+        primaryStage.setIconified(false);
+        primaryStage.toFront();
+        primaryStage.requestFocus();
+    }
+
     private void customizeLoginDialog(Stage dialog) {
-        customiseCommonDialogProperties(dialog);
-        dialog.setMinHeight(500);
-        dialog.setMinWidth(500);
-    }
-
-    private void customizeSimpleLoginDialog(Stage dialog) {
-        customiseCommonDialogProperties(dialog);
         dialog.setResizable(false);
-    }
-
-    private void customiseCommonDialogProperties(Stage dialog) {
         dialog.initModality(APPLICATION_MODAL);
         dialog.setOnCloseRequest(event -> {
             applicationLifecycleControl.initiateShutdown();

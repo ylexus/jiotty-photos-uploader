@@ -6,9 +6,9 @@ import javafx.event.ActionEvent;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.web.WebView;
 import net.yudichev.googlephotosupload.core.CustomCredentialsManager;
 
+import javax.annotation.Nullable;
 import java.util.ResourceBundle;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -19,29 +19,35 @@ public final class LoginDialogControllerImpl implements LoginDialogController {
     private final Provider<JavafxApplicationResources> javafxApplicationResourcesProvider;
     private final Provider<MainScreenController> mainScreenControllerProvider;
     private final ResourceBundle resourceBundle;
-    public WebView webView;
-    public TextField urlTextField;
     public Label customCredentialsLabel;
+    public TextField signInUrlField;
+    @Nullable
+    private String signInUrl;
 
     @Inject
-    public LoginDialogControllerImpl(CustomCredentialsManager customCredentialsManager,
-                                     Provider<JavafxApplicationResources> javafxApplicationResourcesProvider,
-                                     Provider<MainScreenController> mainScreenControllerProvider,
-                                     ResourceBundle resourceBundle) {
+    LoginDialogControllerImpl(CustomCredentialsManager customCredentialsManager,
+                              Provider<JavafxApplicationResources> javafxApplicationResourcesProvider,
+                              Provider<MainScreenController> mainScreenControllerProvider,
+                              ResourceBundle resourceBundle) {
         this.customCredentialsManager = checkNotNull(customCredentialsManager);
         this.javafxApplicationResourcesProvider = checkNotNull(javafxApplicationResourcesProvider);
         this.mainScreenControllerProvider = checkNotNull(mainScreenControllerProvider);
         this.resourceBundle = checkNotNull(resourceBundle);
     }
 
-    public void initialize() {
-        webView.getEngine().locationProperty().addListener((observable, oldValue, newValue) -> urlTextField.setText(newValue));
-    }
-
+    /// Signing in happens in the user's browser, where their password manager works and they can see the address they sign in at. Google sends the
+    /// browser back to the app's loopback address when they are done.
     @Override
     public void load(String url) {
+        signInUrl = url;
+        signInUrlField.setText(url);
         refreshCustomCredentialsPane();
-        webView.getEngine().load(url);
+        openSignInPage();
+    }
+
+    public void onOpenSignInPageAgainAction(ActionEvent actionEvent) {
+        openSignInPage();
+        actionEvent.consume();
     }
 
     public void onCredentialsConfigureButtonAction(ActionEvent actionEvent) {
@@ -54,9 +60,14 @@ public final class LoginDialogControllerImpl implements LoginDialogController {
         mouseEvent.consume();
     }
 
+    private void openSignInPage() {
+        if (signInUrl != null) {
+            javafxApplicationResourcesProvider.get().hostServices().showDocument(signInUrl);
+        }
+    }
 
     private void refreshCustomCredentialsPane() {
         customCredentialsLabel.setText(resourceBundle.getString(customCredentialsManager.usingCustomCredentials() ?
-                "loginDialogLabelUsingCustomCredentials" : "loginDialogLabelUsingDefaultCredentials"));
+                                                                "loginDialogLabelUsingCustomCredentials" : "loginDialogLabelUsingDefaultCredentials"));
     }
 }
